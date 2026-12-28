@@ -1,1 +1,1 @@
-export type TaskStatus = 'NEW' | 'IN_PROGRESS' | 'READY';
+export type TaskStatus = 'NEW' | 'IN_PROGRESS' | 'DONE' | 'CANCELED';
