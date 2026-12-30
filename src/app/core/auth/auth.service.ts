@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { finalize, Observable, tap } from 'rxjs';
 import { AuthResponse, CurrentUser, LoginRequest } from './auth.model';
 
 @Injectable({
@@ -9,6 +9,7 @@ import { AuthResponse, CurrentUser, LoginRequest } from './auth.model';
 })
 export class AuthService {
   private readonly tokenKey = 'taskhub_token';
+  private logoutInProgress = false;
 
   public currentUser = signal<CurrentUser | null>(null);
 
@@ -39,7 +40,7 @@ export class AuthService {
     }
 
     this.me().subscribe({
-      error: () => this.logout(),
+      error: () => this.clearLocalSession(),
     });
   }
 
@@ -52,6 +53,48 @@ export class AuthService {
   }
 
   public logout(): void {
+    const token = this.getToken();
+
+    if (!token) {
+      this.clearLocalSession();
+      return;
+    }
+
+    if (this.logoutInProgress) {
+      return;
+    }
+
+    this.logoutInProgress = true;
+
+    this.http
+      .post<void>('/api/auth/logout', null)
+      .pipe(
+        finalize(() => {
+          this.logoutInProgress = false;
+        }),
+      )
+      .subscribe({
+        next: () => {
+          if (this.getToken() === token) {
+            this.clearLocalSession();
+          }
+        },
+        error: (error) => {
+          if (this.getToken() !== token) {
+            return;
+          }
+
+          if (error.status === 401) {
+            this.clearLocalSession();
+            return;
+          }
+
+          window.alert('Logout failed. Please try again.');
+        },
+      });
+  }
+
+  public clearLocalSession(): void {
     localStorage.removeItem(this.tokenKey);
     this.currentUser.set(null);
     this.router.navigate(['/auth/login']);
